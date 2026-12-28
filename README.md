@@ -13,3 +13,12 @@ voe-poweron.inneti.net) і читає клітинки черги 1.2.
 Секрети репозиторію: BOT_TOKEN, CHAT_ID. Черга задається в `.github/workflows/svitlo.yml` (QUEUE).
 
 Перевірка розбору на картинці: `python svitlo.py картинка.png`
+
+## Застосунок для Android «Світло»
+
+Код у папці `android/`. Після кожної зміни GitHub Actions збирає APK і викладає його в реліз:
+https://github.com/bilanfreelance/svitlo-bot/releases/download/apk/svitlo.apk
+
+Застосунок кожні ~15 хвилин читає `schedule.json`, який пише `svitlo.py`, і показує в шторці
+постійне сповіщення з графіком обраної черги. Також: сповіщення о 7:00 і при зміні графіка,
+усе вмикається й вимикається в застосунку.
