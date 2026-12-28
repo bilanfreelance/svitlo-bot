@@ -1,11 +1,8 @@
-name: Графік відключень у Telegram
+name: Графік відключень у Telegram (запасний ручний запуск)
 
-# Перевірка йде безперервно: один запуск працює ~5,5 години, перевіряє графік
-# кожні 5 хвилин, а наприкінці сам запускає наступний. Розклад нижче лише
-# запасний, на випадок, якщо ланцюжок обірветься.
+# Основна перевірка тепер працює в Supabase (supabase/functions/svitlo, pg_cron кожні 5 хвилин).
+# Цей workflow лишився лише для ручного запуску й вимкнений у налаштуваннях Actions.
 on:
-  schedule:
-    - cron: "7 * * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -15,48 +12,21 @@ on:
 
 permissions:
   contents: write
-  actions: write
-
-concurrency:
-  group: svitlo
-  cancel-in-progress: false
 
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install pillow
-      - name: Перевіряти графік кожні 5 хвилин
+      - name: Перевірити графік
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
           QUEUE: "1.2"
-          FIRST_FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
-        run: |
-          git config user.name "svitlo-bot"
-          git config user.email "svitlo-bot@users.noreply.github.com"
-          END=$((SECONDS + 330 * 60))
-          FORCE="$FIRST_FORCE"
-          while [ $SECONDS -lt $END ]; do
-            export FORCE
-            python svitlo.py || echo "Перевірка не вдалася, спробую через 5 хвилин"
-            FORCE=false
-            for f in state.json schedule.json; do [ -f "$f" ] && git add "$f"; done
-            if ! git diff --cached --quiet; then
-              git commit -q -m "Оновлено стан графіка"
-              git pull --rebase -q && git push -q || echo "Не вдалося зберегти стан"
-            else
-              git pull --rebase -q || true
-            fi
-            sleep 300
-          done
-      - name: Запустити наступну перевірку
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run svitlo.yml --ref main -f force=false
+          FORCE: ${{ inputs.force }}
+        run: python svitlo.py
