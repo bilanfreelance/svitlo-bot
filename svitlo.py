@@ -89,8 +89,10 @@ def parse_image(png):
     cw = time_cols[0][1] - time_cols[0][0]
 
     # 2) рядки: вертикаль по першій колонці часу
-    mx = sum(time_cols[0]) // 2
-    rows = runs([is_cell(px[mx, y]) for y in range(h)], 4)
+    # рядки шукаємо по краю колонки «Підчерга»: там клітинки завжди світлі,
+    # тож сусідні темні рядки не зливаються в один
+    lx = cols[1][0] + max(2, (cols[1][1] - cols[1][0]) // 6)
+    rows = runs([is_cell(px[lx, y]) for y in range(h)], 4)
     med = sorted(b - a for a, b in rows)[len(rows) // 2]
     # ланцюжки рядків однакової висоти, що йдуть впритул; у кожній таблиці 12 рядків черг
     chains, cur = [], []

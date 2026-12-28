@@ -22,7 +22,7 @@ final class Updater {
     static final String CH_ALERT = "alerts";
     static final int ID_STATUS = 1, ID_ALERT = 2, ID_MORNING = 3;
     static final int MORNING_HOUR = 7;
-    static final int QUIET_FROM = 23, QUIET_TO = 5;   // вночі не перевіряємо
+    static final int QUIET_TO = 5;   // з 0:00 до 5:00 не перевіряємо
     static final int EVERY_MIN = 5;
     private static final int JOB_ID = 42;
 
@@ -35,7 +35,7 @@ final class Updater {
     static boolean morningOn(Context c) { return prefs(c).getBoolean("morning", true); }
     static boolean changeOn(Context c) { return prefs(c).getBoolean("change", true); }
 
-    static boolean quiet(ZonedDateTime t) { return t.getHour() >= QUIET_FROM || t.getHour() < QUIET_TO; }
+    static boolean quiet(ZonedDateTime t) { return t.getHour() < QUIET_TO; }
 
     static Schedule cached(Context c) {
         String json = prefs(c).getString("json", null);
@@ -200,14 +200,11 @@ final class Updater {
 
     // ---------- розклад ----------
 
-    /** Наступна перевірка через 5 хвилин, а вночі - о 5:00. */
+    /** Наступна перевірка через 5 хвилин, а з 0:00 - о 5:00. */
     static void scheduleNextCheck(Context c) {
         ZonedDateTime t = Schedule.now();
         ZonedDateTime next = t.plusMinutes(EVERY_MIN).withSecond(0).withNano(0);
-        if (quiet(next)) {
-            ZonedDateTime five = next.toLocalDate().atStartOfDay(Schedule.KYIV).plusHours(QUIET_TO);
-            next = next.getHour() >= QUIET_FROM ? five.plusDays(1) : five;
-        }
+        if (quiet(next)) next = next.toLocalDate().atStartOfDay(Schedule.KYIV).plusHours(QUIET_TO);
         PendingIntent pi = PendingIntent.getBroadcast(c, 2, new Intent(c, CheckReceiver.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         setAlarm(c, next.toInstant().toEpochMilli(), pi);

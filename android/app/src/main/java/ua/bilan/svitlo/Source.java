@@ -28,9 +28,10 @@ final class Source {
         LocalDate today = Schedule.now().toLocalDate();
         LocalDate[] dates = {today, today.plusDays(1)};
         try {
+            String old = p.getString("json", null);
             JSONArray days = new JSONArray();
             for (int i = 0; i < 2; i++) {
-                String imgUrl = imageUrl(KEYS[i]);
+                String imgUrl = imageUrl(KEYS[i]); // немає зв'язку - виняток, старий графік лишається
                 JSONObject day = new JSONObject().put("date", dates[i].toString());
                 if (imgUrl == null) {
                     day.put("available", false);
@@ -39,19 +40,25 @@ final class Source {
                     String cacheKey = "img_" + i;
                     String cachedUrl = p.getString(cacheKey + "_url", null);
                     String cachedQueues = p.getString(cacheKey + "_queues", null);
-                    JSONObject queues;
+                    JSONObject queues = null;
                     if (imgUrl.equals(cachedUrl) && cachedQueues != null) {
                         queues = new JSONObject(cachedQueues);
                     } else {
-                        queues = parse(download(imgUrl));
-                        p.edit().putString(cacheKey + "_url", imgUrl)
-                                .putString(cacheKey + "_queues", queues.toString()).apply();
+                        try {
+                            queues = parse(download(imgUrl));
+                            p.edit().putString(cacheKey + "_url", imgUrl)
+                                    .putString(cacheKey + "_queues", queues.toString()).apply();
+                        } catch (Exception e) {
+                            // Одну картинку не вдалося прочитати: лишаємо, що було на цей день, інші дні не чіпаємо.
+                            JSONObject prev = previousDay(old, dates[i].toString());
+                            if (prev != null) { days.put(prev); continue; }
+                        }
                     }
-                    day.put("available", true).put("queues", queues);
+                    if (queues != null) day.put("available", true).put("queues", queues);
+                    else day.put("available", false);
                 }
                 days.put(day);
             }
-            String old = p.getString("json", null);
             String updatedAt = null;
             if (old != null) {
                 try {
@@ -66,6 +73,18 @@ final class Source {
         } catch (Exception e) {
             return false; // старий графік лишається як був
         }
+    }
+
+    private static JSONObject previousDay(String oldJson, String date) {
+        if (oldJson == null) return null;
+        try {
+            JSONArray d = new JSONObject(oldJson).getJSONArray("days");
+            for (int i = 0; i < d.length(); i++) {
+                JSONObject o = d.getJSONObject(i);
+                if (date.equals(o.optString("date")) && o.optBoolean("available")) return o;
+            }
+        } catch (Exception ignored) { }
+        return null;
     }
 
     private static String imageUrl(String key) throws Exception {
@@ -142,9 +161,12 @@ final class Source {
         }
         if (cols == null) throw new Exception("не знайшов колонки часу");
         List<int[]> time = cols.subList(2, 26);
-        int mx = (time.get(0)[0] + time.get(0)[1]) / 2;
+        // рядки шукаємо по краю колонки «Підчерга»: там клітинки завжди світлі,
+        // тож сусідні темні рядки не зливаються в один
+        int[] sub = cols.get(1);
+        int lx = sub[0] + Math.max(2, (sub[1] - sub[0]) / 6);
         boolean[] fy = new boolean[h];
-        for (int y = 0; y < h; y++) fy[y] = cell(px[y * w + mx]);
+        for (int y = 0; y < h; y++) fy[y] = cell(px[y * w + lx]);
         List<int[]> rows = runs(fy, 4);
         if (rows.isEmpty()) throw new Exception("не знайшов рядки");
         int[] lens = new int[rows.size()];

@@ -105,6 +105,6 @@
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="8dp" android:textColor="@color/muted" android:textSize="13sp"
-            android:text="Графік перевіряється кожні 5 хвилин з 5:00 до 23:00. Щоб Huawei не вимикав застосунок: Налаштування → Батарея → Запуск застосунків → Світло → вимкнути «Керувати автоматично» і залишити всі три перемикачі ввімкненими." />
+            android:text="Графік перевіряється кожні 5 хвилин з 5:00 до 0:00. Щоб Huawei не вимикав застосунок: Налаштування → Батарея → Запуск застосунків → Світло → вимкнути «Керувати автоматично» і залишити всі три перемикачі ввімкненими." />
     </LinearLayout>
 </ScrollView>
