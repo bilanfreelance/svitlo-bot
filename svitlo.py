@@ -254,6 +254,30 @@ def due_digest(now, last):
     return None
 
 
+SCHEDULE_FILE = "schedule.json"
+
+
+def write_schedule(now, dates, allq):
+    """Файл для застосунку: усі черги, відрізки [початок, кінець) у півгодинах."""
+    days = []
+    for which in ("today", "tomorrow"):
+        parsed = allq[which]
+        day = {"date": str(dates[which]), "available": parsed is not None}
+        if parsed:
+            day["queues"] = {q: [list(x) for x in spans(parsed[q])] for q in ORDER}
+        days.append(day)
+    try:
+        with open(SCHEDULE_FILE, encoding="utf-8") as f:
+            old = json.load(f)
+    except Exception:
+        old = {}
+    if old.get("days") == days:
+        return
+    data = {"version": 1, "updated_at": now.isoformat(timespec="minutes"), "days": days}
+    with open(SCHEDULE_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+
+
 def main():
     queue = os.environ.get("QUEUE", "1.2")
     if queue not in ORDER:
@@ -262,18 +286,21 @@ def main():
     now = datetime.now(TZ)
     dates = {"today": now.date(), "tomorrow": (now + timedelta(days=1)).date()}
 
-    got, fp = {}, {}
+    got, fp, allq = {}, {}, {}
     for which in ("today", "tomorrow"):
         d = fetch_day(which)
-        slots = None
+        parsed = None
         if d is not None:
             try:
-                slots = parse_image(d["png"])[queue]
+                parsed = parse_image(d["png"])
             except Exception as e:
                 print(f"{which}: не вдалося прочитати картинку: {e}")
+        allq[which] = parsed
+        slots = parsed[queue] if parsed else None
         got[which] = slots
         fp[str(dates[which])] = intervals(slots) if slots is not None else None
     print(json.dumps(fp, ensure_ascii=False))
+    write_schedule(now, dates, allq)
 
     try:
         with open(STATE_FILE, encoding="utf-8") as f:

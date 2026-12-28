@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+
+        <TextView android:id="@+id/title"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/accent" android:textSize="26sp" android:textStyle="bold"
+            android:text="⚡ Світло" />
+
+        <TextView android:id="@+id/now"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:padding="16dp"
+            android:background="@color/card" android:textColor="@color/text"
+            android:textSize="20sp" android:textStyle="bold" />
+
+        <TextView android:id="@+id/today"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:padding="16dp"
+            android:background="@color/card" android:textColor="@color/text"
+            android:textSize="17sp" android:lineSpacingExtra="4dp" />
+
+        <TextView android:id="@+id/tomorrow"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:padding="16dp"
+            android:background="@color/card" android:textColor="@color/text"
+            android:textSize="17sp" android:lineSpacingExtra="4dp" />
+
+        <TextView android:id="@+id/updated"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:textColor="@color/muted" android:textSize="13sp" />
+
+        <Button android:id="@+id/refresh"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:text="Оновити зараз" />
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:textColor="@color/muted" android:textSize="14sp"
+            android:text="НАЛАШТУВАННЯ" />
+
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:textColor="@color/text" android:textSize="16sp" android:text="Черга і підчерга" />
+            <Spinner android:id="@+id/queue"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <Switch android:id="@+id/swOngoing"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:textColor="@color/text" android:textSize="16sp"
+            android:text="Графік завжди в шторці" />
+
+        <Switch android:id="@+id/swMorning"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:textColor="@color/text" android:textSize="16sp"
+            android:text="Сповіщення о 7:00" />
+
+        <Switch android:id="@+id/swChange"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:textColor="@color/text" android:textSize="16sp"
+            android:text="Сповіщення, коли графік змінюється" />
+
+        <Button android:id="@+id/battery"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="20dp" android:text="Налаштування застосунку (батарея)" />
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:textColor="@color/muted" android:textSize="13sp"
+            android:text="Щоб Huawei не вимикав застосунок: Налаштування → Батарея → Запуск застосунків → Світло → вимкнути «Керувати автоматично» і залишити всі три перемикачі ввімкненими." />
+    </LinearLayout>
+</ScrollView>
