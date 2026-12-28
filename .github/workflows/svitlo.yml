@@ -1,17 +1,21 @@
 name: Графік відключень у Telegram
 
+# Перевірка йде безперервно: один запуск працює ~5,5 години, перевіряє графік
+# кожні 5 хвилин, а наприкінці сам запускає наступний. Розклад нижче лише
+# запасний, на випадок, якщо ланцюжок обірветься.
 on:
   schedule:
-    - cron: "5,20,35,50 * * * *"   # кожні 15 хвилин (GitHub може запізнюватися на кілька хвилин)
-  workflow_dispatch:          # кнопка "Run workflow" для ручного запуску
+    - cron: "7 * * * *"
+  workflow_dispatch:
     inputs:
       force:
-        description: "Надіслати повідомлення зараз, навіть якщо нічого не змінилося"
+        description: "Надіслати повідомлення одразу, навіть якщо нічого не змінилося"
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: svitlo
@@ -20,23 +24,39 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install pillow
-      - name: Перевірити графік і надіслати
+      - name: Перевіряти графік кожні 5 хвилин
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
           QUEUE: "1.2"
-          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
-        run: python svitlo.py
-      - name: Зберегти стан
+          FIRST_FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
         run: |
           git config user.name "svitlo-bot"
           git config user.email "svitlo-bot@users.noreply.github.com"
-          for f in state.json schedule.json; do [ -f "$f" ] && git add "$f"; done
-          git diff --cached --quiet || (git commit -m "Оновлено стан графіка" && git pull --rebase -q && git push)
+          END=$((SECONDS + 330 * 60))
+          FORCE="$FIRST_FORCE"
+          while [ $SECONDS -lt $END ]; do
+            export FORCE
+            python svitlo.py || echo "Перевірка не вдалася, спробую через 5 хвилин"
+            FORCE=false
+            for f in state.json schedule.json; do [ -f "$f" ] && git add "$f"; done
+            if ! git diff --cached --quiet; then
+              git commit -q -m "Оновлено стан графіка"
+              git pull --rebase -q && git push -q || echo "Не вдалося зберегти стан"
+            else
+              git pull --rebase -q || true
+            fi
+            sleep 300
+          done
+      - name: Запустити наступну перевірку
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run svitlo.yml --ref main -f force=false

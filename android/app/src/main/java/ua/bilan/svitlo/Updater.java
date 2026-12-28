@@ -22,6 +22,9 @@ import java.time.ZonedDateTime;
 
 /** Завантаження графіка, сповіщення і розклад перевірок. */
 final class Updater {
+    // API GitHub віддає файл без кешу; raw - запасний варіант (кешується до 5 хвилин).
+    static final String URL_API =
+            "https://api.github.com/repos/bilanfreelance/svitlo-bot/contents/schedule.json?ref=main";
     static final String URL_JSON =
             "https://raw.githubusercontent.com/bilanfreelance/svitlo-bot/main/schedule.json";
 
@@ -44,9 +47,16 @@ final class Updater {
 
     /** true, якщо вдалося завантажити свіжий файл. */
     static boolean fetch(Context c) {
+        return fetchFrom(c, URL_API, true) || fetchFrom(c, URL_JSON + "?t=" + System.currentTimeMillis(), false);
+    }
+
+    private static boolean fetchFrom(Context c, String url, boolean api) {
         HttpURLConnection con = null;
         try {
-            con = (HttpURLConnection) new URL(URL_JSON + "?t=" + System.currentTimeMillis()).openConnection();
+            con = (HttpURLConnection) new URL(url).openConnection();
+            if (api) con.setRequestProperty("Accept", "application/vnd.github.raw+json");
+            con.setRequestProperty("User-Agent", "svitlo-android");
+            con.setRequestProperty("Cache-Control", "no-cache");
             con.setConnectTimeout(15000);
             con.setReadTimeout(15000);
             con.setUseCaches(false);
