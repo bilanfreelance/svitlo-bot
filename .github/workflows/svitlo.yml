@@ -1,0 +1,36 @@
+name: Графік відключень у Telegram
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # кожні 30 хвилин (GitHub може запізнюватися на кілька хвилин)
+  workflow_dispatch:          # кнопка "Run workflow" для ручного запуску
+
+permissions:
+  contents: write
+
+concurrency:
+  group: svitlo
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow
+      - name: Перевірити графік і надіслати
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+          QUEUE: "1.2"
+        run: python svitlo.py
+      - name: Зберегти стан
+        run: |
+          git config user.name "svitlo-bot"
+          git config user.email "svitlo-bot@users.noreply.github.com"
+          git add state.json || true
+          git diff --cached --quiet || (git commit -m "Оновлено стан графіка" && git push)
