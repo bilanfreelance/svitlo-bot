@@ -2,8 +2,13 @@ name: Графік відключень у Telegram
 
 on:
   schedule:
-    - cron: "*/30 * * * *"   # кожні 30 хвилин (GitHub може запізнюватися на кілька хвилин)
+    - cron: "5,35 * * * *"   # кожні 30 хвилин (GitHub може запізнюватися на кілька хвилин)
   workflow_dispatch:          # кнопка "Run workflow" для ручного запуску
+    inputs:
+      force:
+        description: "Надіслати повідомлення зараз, навіть якщо нічого не змінилося"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -27,6 +32,7 @@ jobs:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
           QUEUE: "1.2"
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
         run: python svitlo.py
       - name: Зберегти стан
         run: |
