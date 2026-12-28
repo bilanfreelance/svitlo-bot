@@ -157,12 +157,13 @@ def send(text):
     token, chat = os.environ.get("BOT_TOKEN"), os.environ.get("CHAT_ID")
     if not token or not chat:
         print("BOT_TOKEN або CHAT_ID не задані, повідомлення не надіслано:\n" + text)
-        return
+        return False
     body = urllib.parse.urlencode({"chat_id": chat, "text": text}).encode()
     req = urllib.request.Request(
         f"https://api.telegram.org/bot{token}/sendMessage", data=body)
     with urllib.request.urlopen(req, timeout=30) as r:
         r.read()
+    return True
 
 
 def main():
@@ -203,7 +204,8 @@ def main():
     if old.get("fingerprint") == fingerprint and old.get("queue") == queue:
         print("Без змін, нічого не шлю.")
         return
-    send(text)
+    if not send(text):
+        return  # стан не зберігаємо, щоб після додавання секретів повідомлення прийшло
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump({"queue": queue, "fingerprint": fingerprint,
                    "sent_at": now.isoformat()}, f, ensure_ascii=False, indent=2)
