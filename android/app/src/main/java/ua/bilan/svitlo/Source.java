@@ -22,43 +22,65 @@ final class Source {
     private static final String API = "https://api-voe-poweron.inneti.net";
     private static final String[] KEYS = {"pw_gpv_image_today", "pw_gpv_image_tomorrow"};
 
-    /** Оновлює збережений графік. true - вдалося зв'язатися з сайтом. */
+    /**
+     * Оновлює збережений графік. true - вдалося зв'язатися з сайтом.
+     *
+     * Сайт має дві «полички» - сьогодні й завтра - і перекладає картинки між ними, коли захоче
+     * (наприклад, о півночі вчорашня може ще висіти на поличці «сьогодні»). Тому кожна картинка
+     * запам'ятовує дату, за якою її вперше побачили: з полички «сьогодні» - сьогоднішня дата,
+     * з полички «завтра» - завтрашня. Коли картинка переїжджає на іншу поличку, дата лишається її.
+     */
     static boolean refresh(Context c) {
         SharedPreferences p = Updater.prefs(c);
         LocalDate today = Schedule.now().toLocalDate();
-        LocalDate[] dates = {today, today.plusDays(1)};
+        String[] dates = {today.toString(), today.plusDays(1).toString()};
         try {
             String old = p.getString("json", null);
-            JSONArray days = new JSONArray();
+            JSONObject map = new JSONObject(p.getString("imgmap", "{}")); // url -> {date, queues}
+            String[] urls = new String[2];
+            for (int i = 0; i < 2; i++) urls[i] = imageUrl(KEYS[i]); // немає зв'язку - виняток, старий графік лишається
+
+            boolean failed = false;
             for (int i = 0; i < 2; i++) {
-                String imgUrl = imageUrl(KEYS[i]); // немає зв'язку - виняток, старий графік лишається
-                JSONObject day = new JSONObject().put("date", dates[i].toString());
-                if (imgUrl == null) {
-                    day.put("available", false);
+                if (urls[i] == null || map.has(urls[i])) continue;
+                // Нова картинка: качаємо один раз і запам'ятовуємо її дату.
+                try {
+                    JSONObject queues = parse(download(urls[i]));
+                    map.put(urls[i], new JSONObject().put("date", dates[i]).put("queues", queues));
+                } catch (Exception e) {
+                    failed = true; // спробуємо знову при наступній перевірці
+                }
+            }
+
+            JSONArray days = new JSONArray();
+            for (int d = 0; d < 2; d++) {
+                JSONObject found = null;
+                // спершу картинка зі «своєї» полички, потім з іншої
+                for (int k : new int[]{d, 1 - d}) {
+                    JSONObject e = urls[k] == null ? null : map.optJSONObject(urls[k]);
+                    if (e != null && dates[d].equals(e.optString("date"))) { found = e; break; }
+                }
+                JSONObject day = new JSONObject().put("date", dates[d]);
+                if (found != null) {
+                    day.put("available", true).put("queues", found.getJSONObject("queues"));
+                } else if (failed && previousDay(old, dates[d]) != null) {
+                    day = previousDay(old, dates[d]); // нову картинку не прочитали - лишаємо, що було
                 } else {
-                    // Картинку качаємо лише тоді, коли вона нова: так менше інтернету й батареї.
-                    String cacheKey = "img_" + i;
-                    String cachedUrl = p.getString(cacheKey + "_url", null);
-                    String cachedQueues = p.getString(cacheKey + "_queues", null);
-                    JSONObject queues = null;
-                    if (imgUrl.equals(cachedUrl) && cachedQueues != null) {
-                        queues = new JSONObject(cachedQueues);
-                    } else {
-                        try {
-                            queues = parse(download(imgUrl));
-                            p.edit().putString(cacheKey + "_url", imgUrl)
-                                    .putString(cacheKey + "_queues", queues.toString()).apply();
-                        } catch (Exception e) {
-                            // Одну картинку не вдалося прочитати: лишаємо, що було на цей день, інші дні не чіпаємо.
-                            JSONObject prev = previousDay(old, dates[i].toString());
-                            if (prev != null) { days.put(prev); continue; }
-                        }
-                    }
-                    if (queues != null) day.put("available", true).put("queues", queues);
-                    else day.put("available", false);
+                    day.put("available", false);
                 }
                 days.put(day);
             }
+
+            // Прибрати картинки старші за вчора, щоб нічого не накопичувалось.
+            String yesterday = today.minusDays(1).toString();
+            JSONObject pruned = new JSONObject();
+            java.util.Iterator<String> it = map.keys();
+            while (it.hasNext()) {
+                String u = it.next();
+                JSONObject e = map.getJSONObject(u);
+                if (e.optString("date").compareTo(yesterday) >= 0) pruned.put(u, e);
+            }
+
             String updatedAt = null;
             if (old != null) {
                 try {
@@ -68,7 +90,8 @@ final class Source {
             }
             if (updatedAt == null) updatedAt = Schedule.now().toString();
             JSONObject out = new JSONObject().put("version", 1).put("updated_at", updatedAt).put("days", days);
-            p.edit().putString("json", out.toString()).putLong("fetched", System.currentTimeMillis()).apply();
+            p.edit().putString("json", out.toString()).putString("imgmap", pruned.toString())
+                    .putLong("fetched", System.currentTimeMillis()).apply();
             return true;
         } catch (Exception e) {
             return false; // старий графік лишається як був
