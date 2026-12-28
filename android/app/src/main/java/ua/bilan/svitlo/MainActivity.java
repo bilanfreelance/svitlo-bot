@@ -12,6 +12,7 @@ import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -62,11 +63,32 @@ public class MainActivity extends Activity {
         bindSwitch(R.id.swMorning, "morning");
         bindSwitch(R.id.swChange, "change");
 
+        bindSwitch(R.id.swTelegram, "tg_on");
+        final EditText tok = findViewById(R.id.tgToken);
+        final EditText chat = findViewById(R.id.tgChat);
+        final TextView res = findViewById(R.id.tgResult);
+        tok.setText(Telegram.token(this));
+        chat.setText(Telegram.chat(this));
+        findViewById(R.id.tgTest).setOnClickListener(v -> {
+            Updater.prefs(this).edit()
+                    .putString("tg_token", tok.getText().toString().trim())
+                    .putString("tg_chat", chat.getText().toString().trim()).apply();
+            res.setText("Надсилаю…");
+            new Thread(() -> {
+                Schedule s = Updater.cached(getApplicationContext());
+                boolean ok = s != null && Telegram.send(getApplicationContext(),
+                        Telegram.build(s, Updater.queue(this), Schedule.now(), "✅ Тест із телефона"));
+                runOnUiThread(() -> res.setText(ok ? "Надіслано, глянь у групу"
+                        : "Не вдалося: перевір токен, chat ID і інтернет"));
+            }).start();
+        });
+
         refresh.setOnClickListener(v -> update());
         findViewById(R.id.battery).setOnClickListener(v -> startActivity(
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
 
         Updater.schedulePeriodic(this);
+        Updater.startService(this);
         render();
         update();
     }
@@ -90,10 +112,10 @@ public class MainActivity extends Activity {
         refresh.setEnabled(false);
         refresh.setText("Оновлюю…");
         new Thread(() -> {
-            final boolean ok = Updater.runAll(getApplicationContext());
+            final boolean ok = Updater.runAll(getApplicationContext(), true);
             runOnUiThread(() -> {
                 refresh.setEnabled(true);
-                refresh.setText(ok ? "Оновити зараз" : "Немає зв'язку, спробувати ще");
+                refresh.setText(ok ? "Оновити зараз" : "Сайт не відповів, спробувати ще");
                 render();
             });
         }).start();
@@ -118,6 +140,6 @@ public class MainActivity extends Activity {
         tomorrow.setText(Schedule.block("Завтра", d1, -1));
         long f = Updater.prefs(this).getLong("fetched", 0);
         updated.setText("Перевірено о " + new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(f))
-                + " · дані з сайту Волиньобленерго");
+                + " · з сайту Волиньобленерго, кожні 5 хв");
     }
 }

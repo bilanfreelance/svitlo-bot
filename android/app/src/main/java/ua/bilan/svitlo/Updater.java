@@ -11,26 +11,19 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 
-/** Завантаження графіка, сповіщення і розклад перевірок. */
+/** Перевірка графіка, сповіщення, Telegram і розклад перевірок. */
 final class Updater {
-    // Функція в Supabase перевіряє сайт кожні 5 хвилин і віддає свіжий графік без кешу.
-    static final String URL_API = "https://yqmzszoanaijmldwzkvq.supabase.co/functions/v1/svitlo";
-    static final String URL_JSON =
-            "https://raw.githubusercontent.com/bilanfreelance/svitlo-bot/main/schedule.json";
-
     static final String CH_STATUS = "status";
     static final String CH_ALERT = "alerts";
     static final int ID_STATUS = 1, ID_ALERT = 2, ID_MORNING = 3;
     static final int MORNING_HOUR = 7;
+    static final int QUIET_FROM = 23, QUIET_TO = 5;   // вночі не перевіряємо
+    static final int EVERY_MIN = 5;
     private static final int JOB_ID = 42;
 
     static SharedPreferences prefs(Context c) {
@@ -42,40 +35,7 @@ final class Updater {
     static boolean morningOn(Context c) { return prefs(c).getBoolean("morning", true); }
     static boolean changeOn(Context c) { return prefs(c).getBoolean("change", true); }
 
-    // ---------- мережа ----------
-
-    /** true, якщо вдалося завантажити свіжий файл. */
-    static boolean fetch(Context c) {
-        return fetchFrom(c, URL_API, true) || fetchFrom(c, URL_JSON + "?t=" + System.currentTimeMillis(), false);
-    }
-
-    private static boolean fetchFrom(Context c, String url, boolean api) {
-        HttpURLConnection con = null;
-        try {
-            con = (HttpURLConnection) new URL(url).openConnection();
-            con.setRequestProperty("Accept", "application/json");
-            con.setRequestProperty("User-Agent", "svitlo-android");
-            con.setRequestProperty("Cache-Control", "no-cache");
-            con.setConnectTimeout(15000);
-            con.setReadTimeout(15000);
-            con.setUseCaches(false);
-            if (con.getResponseCode() != 200) return false;
-            InputStream in = con.getInputStream();
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            String json = new String(out.toByteArray(), StandardCharsets.UTF_8);
-            new Schedule(json); // перевірка, що файл правильний
-            prefs(c).edit().putString("json", json)
-                    .putLong("fetched", System.currentTimeMillis()).apply();
-            return true;
-        } catch (Exception e) {
-            return false;
-        } finally {
-            if (con != null) con.disconnect();
-        }
-    }
+    static boolean quiet(ZonedDateTime t) { return t.getHour() >= QUIET_FROM || t.getHour() < QUIET_TO; }
 
     static Schedule cached(Context c) {
         String json = prefs(c).getString("json", null);
@@ -85,15 +45,20 @@ final class Updater {
 
     // ---------- головна дія ----------
 
-    /** Завантажити графік і оновити всі сповіщення. Викликати не з головного потоку. */
-    static boolean runAll(Context c) {
-        boolean ok = fetch(c);
-        Schedule s = cached(c);
-        if (s != null) {
-            checkChanges(c, s);
-            checkMorning(c, s);
+    /** Перевірити сайт і оновити все. manual - кнопка «Оновити» (працює і вночі). Не з головного потоку. */
+    static synchronized boolean runAll(Context c, boolean manual) {
+        boolean ok = true;
+        if (manual || !quiet(Schedule.now())) {
+            ok = Source.refresh(c);
+            Schedule s = cached(c);
+            if (s != null && ok) {
+                retryTelegram(c, s);
+                checkChanges(c, s);
+                checkMorning(c, s);
+            }
         }
         refreshStatus(c);
+        scheduleNextCheck(c);
         return ok;
     }
 
@@ -102,20 +67,22 @@ final class Updater {
         String q = queue(c);
         LocalDate[] dates = {t.toLocalDate(), t.toLocalDate().plusDays(1)};
         SharedPreferences p = prefs(c);
-        boolean changed = false;
+        boolean changed = false, appeared = false;
         SharedPreferences.Editor e = p.edit();
         for (LocalDate d : dates) {
             String key = "fp_" + q + "_" + d;
             String nw = Schedule.fingerprint(s.day(d, q));
-            boolean had = p.contains(key);
-            String old = p.getString(key, null);
-            if (had && nw != null && !nw.equals(old)) changed = true;
-            if (nw != null || !had) e.putString(key, nw);
+            String old = p.getString(key, null); // null - ще не бачили, "NA" - графіка не було
+            if (old != null && nw != null && !nw.equals(old)) {
+                if ("NA".equals(old)) appeared = true; else changed = true;
+            }
+            if (nw != null || old == null) e.putString(key, nw == null ? "NA" : nw);
         }
         e.apply();
-        if (changed && changeOn(c)) {
-            notifyAlert(c, ID_ALERT, "🔔 Графік змінився · черга " + q, summary(s, q, t));
-        }
+        if (!(changed || appeared) || !changeOn(c)) return;
+        String head = changed ? "🔔 Графік змінився!" : "📅 З'явився графік на завтра";
+        notifyAlert(c, ID_ALERT, head + " · черга " + q, summary(s, q, t));
+        sendTelegram(c, s, head);
     }
 
     private static void checkMorning(Context c, Schedule s) {
@@ -126,6 +93,21 @@ final class Updater {
         prefs(c).edit().putString("morning_done", today).apply();
         String q = queue(c);
         notifyAlert(c, ID_MORNING, "☀️ Графік на сьогодні · черга " + q, summary(s, q, t));
+        sendTelegram(c, s, null);
+    }
+
+    /** Якщо немає інтернету, повідомлення в Telegram відправиться при наступній перевірці. */
+    private static void sendTelegram(Context c, Schedule s, String head) {
+        if (!Telegram.on(c) || Telegram.token(c).isEmpty()) return;
+        if (!Telegram.sendSchedule(c, s, head)) {
+            prefs(c).edit().putString("tg_pending", head == null ? "" : head).apply();
+        }
+    }
+
+    private static void retryTelegram(Context c, Schedule s) {
+        String head = prefs(c).getString("tg_pending", null);
+        if (head == null) return;
+        if (Telegram.sendSchedule(c, s, head.isEmpty() ? null : head)) prefs(c).edit().remove("tg_pending").apply();
     }
 
     static String summary(Schedule s, String q, ZonedDateTime t) {
@@ -136,14 +118,10 @@ final class Updater {
                 + "Завтра: " + Schedule.shortLine(tom);
     }
 
-    /** Постійне сповіщення в шторці (без мережі, лише перерахунок). */
-    static void refreshStatus(Context c) {
-        NotificationManager nm = c.getSystemService(NotificationManager.class);
+    // ---------- шторка ----------
+
+    static Notification statusNotification(Context c) {
         ensureChannels(c);
-        if (!ongoingOn(c)) {
-            nm.cancel(ID_STATUS);
-            return;
-        }
         ZonedDateTime t = Schedule.now();
         String q = queue(c);
         Schedule s = cached(c);
@@ -159,7 +137,7 @@ final class Updater {
             text = "Сьогодні: " + Schedule.shortLine(today);
             big = text + "\nЗавтра: " + Schedule.shortLine(tom);
         }
-        Notification n = new Notification.Builder(c, CH_STATUS)
+        return new Notification.Builder(c, CH_STATUS)
                 .setSmallIcon(R.drawable.ic_bolt)
                 .setContentTitle(title)
                 .setContentText(text)
@@ -170,8 +148,26 @@ final class Updater {
                 .setShowWhen(false)
                 .setContentIntent(openApp(c))
                 .build();
-        nm.notify(ID_STATUS, n);
-        scheduleTick(c, s, t);
+    }
+
+    /** Оновити сповіщення в шторці (без мережі). */
+    static void refreshStatus(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (!ongoingOn(c)) {
+            c.stopService(new Intent(c, StatusService.class));
+            nm.cancel(ID_STATUS);
+            return;
+        }
+        nm.notify(ID_STATUS, statusNotification(c));
+        startService(c);
+        scheduleTick(c, cached(c), Schedule.now());
+    }
+
+    static void startService(Context c) {
+        if (!ongoingOn(c)) return;
+        try {
+            c.startForegroundService(new Intent(c, StatusService.class));
+        } catch (Exception ignored) { } // на нових Android з фону не можна - тоді працює просто сповіщення
     }
 
     private static void notifyAlert(Context c, int id, String title, String text) {
@@ -204,7 +200,29 @@ final class Updater {
 
     // ---------- розклад ----------
 
-    /** Перевірка мережі кожні 15 хвилин (мінімум Android), переживає перезавантаження. */
+    /** Наступна перевірка через 5 хвилин, а вночі - о 5:00. */
+    static void scheduleNextCheck(Context c) {
+        ZonedDateTime t = Schedule.now();
+        ZonedDateTime next = t.plusMinutes(EVERY_MIN).withSecond(0).withNano(0);
+        if (quiet(next)) {
+            ZonedDateTime five = next.toLocalDate().atStartOfDay(Schedule.KYIV).plusHours(QUIET_TO);
+            next = next.getHour() >= QUIET_FROM ? five.plusDays(1) : five;
+        }
+        PendingIntent pi = PendingIntent.getBroadcast(c, 2, new Intent(c, CheckReceiver.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        setAlarm(c, next.toInstant().toEpochMilli(), pi);
+    }
+
+    private static void setAlarm(Context c, long at, PendingIntent pi) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        }
+    }
+
+    /** Запасна перевірка кожні 15 хвилин, якщо будильник раптом не спрацює. */
     static void schedulePeriodic(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         if (js.getPendingJob(JOB_ID) != null) return;
@@ -220,15 +238,14 @@ final class Updater {
     private static void scheduleTick(Context c, Schedule s, ZonedDateTime t) {
         if (s == null) return;
         int cur = Schedule.slotNow(t);
-        int next = 48; // північ
+        int next = 48;
         for (int[] sp : s.day(t.toLocalDate(), queue(c)).spansOrEmpty()) {
             if (sp[0] > cur && sp[0] < next) next = sp[0];
             if (sp[1] > cur && sp[1] < next) next = sp[1];
         }
         ZonedDateTime at = t.toLocalDate().atStartOfDay(Schedule.KYIV).plusMinutes(next * 30L).plusSeconds(5);
-        AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent pi = PendingIntent.getBroadcast(c, 1, new Intent(c, TickReceiver.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toInstant().toEpochMilli(), pi);
+        setAlarm(c, at.toInstant().toEpochMilli(), pi);
     }
 }

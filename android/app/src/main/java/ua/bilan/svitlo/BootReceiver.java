@@ -10,9 +10,10 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         final Context c = context.getApplicationContext();
         Updater.schedulePeriodic(c);
+        Updater.startService(c);
         final PendingResult r = goAsync();
         new Thread(() -> {
-            try { Updater.runAll(c); } finally { r.finish(); }
+            try { Updater.runAll(c, false); } finally { r.finish(); }
         }).start();
     }
 }

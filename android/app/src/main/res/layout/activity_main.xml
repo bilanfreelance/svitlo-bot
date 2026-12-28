@@ -68,6 +68,36 @@
             android:layout_marginTop="12dp" android:textColor="@color/text" android:textSize="16sp"
             android:text="Сповіщення, коли графік змінюється" />
 
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:textColor="@color/muted" android:textSize="14sp"
+            android:text="TELEGRAM" />
+
+        <Switch android:id="@+id/swTelegram"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:textColor="@color/text" android:textSize="16sp"
+            android:text="Надсилати в Telegram-групу" />
+
+        <EditText android:id="@+id/tgToken"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:hint="Токен бота від @BotFather"
+            android:inputType="textPassword" android:textColor="@color/text"
+            android:textColorHint="@color/muted" android:singleLine="true" />
+
+        <EditText android:id="@+id/tgChat"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:hint="Chat ID групи"
+            android:inputType="numberSigned" android:textColor="@color/text"
+            android:textColorHint="@color/muted" android:singleLine="true" />
+
+        <Button android:id="@+id/tgTest"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="Зберегти і надіслати тест" />
+
+        <TextView android:id="@+id/tgResult"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/muted" android:textSize="13sp" />
+
         <Button android:id="@+id/battery"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="20dp" android:text="Налаштування застосунку (батарея)" />
@@ -75,6 +105,6 @@
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="8dp" android:textColor="@color/muted" android:textSize="13sp"
-            android:text="Щоб Huawei не вимикав застосунок: Налаштування → Батарея → Запуск застосунків → Світло → вимкнути «Керувати автоматично» і залишити всі три перемикачі ввімкненими." />
+            android:text="Графік перевіряється кожні 5 хвилин з 5:00 до 23:00. Щоб Huawei не вимикав застосунок: Налаштування → Батарея → Запуск застосунків → Світло → вимкнути «Керувати автоматично» і залишити всі три перемикачі ввімкненими." />
     </LinearLayout>
 </ScrollView>
