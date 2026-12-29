@@ -15,14 +15,21 @@ jobs:
         run: |
           mkdir -p f
           API=https://api-voe-poweron.inneti.net
+          H=(-H 'User-Agent: Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36'
+             -H 'Accept-Language: uk-UA,uk;q=0.9' -H 'Referer: https://voe-poweron.inneti.net/' -H 'Origin: https://voe-poweron.inneti.net')
           for k in pw_gpv_image_today pw_gpv_image_tomorrow; do
             for i in 1 2 3; do
-              code=$(curl -s -o f/$k.json -w '%{http_code}' -H 'Accept: application/ld+json' "$API/api/options?option_key=$k")
+              code=$(curl -s -o f/$k.json -w '%{http_code}' "${H[@]}" -H 'Accept: application/ld+json' "$API/api/options?option_key=$k")
               echo "$k try $i: HTTP $code"; [ "$code" = 200 ] && break; sleep 5
             done
             v=$(jq -r '."hydra:member"[0].value // ""' f/$k.json || true)
             echo "$k -> $v"
-            [ -n "$v" ] && curl -s -o "f/$(basename "$v")" "$API$v" || true
+            if [ -n "$v" ]; then
+              for i in 1 2 3; do
+                curl -s -o "f/$(basename "$v")" "${H[@]}" -H 'Accept: image/png,*/*' "$API$v"
+                file "f/$(basename "$v")"; file "f/$(basename "$v")" | grep -q PNG && break; sleep 5
+              done
+            fi
           done
           ls -la f
       - uses: actions/checkout@v4
