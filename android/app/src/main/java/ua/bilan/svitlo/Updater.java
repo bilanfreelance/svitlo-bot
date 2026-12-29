@@ -56,7 +56,9 @@ final class Updater {
             boolean recent = System.currentTimeMillis() - last < 2 * 60 * 1000L;
             if (manual || (!quiet(Schedule.now()) && !recent)) {
                 ok = Source.refresh(c);
-                result = ok ? "ок" : "не вдалося: " + prefs(c).getString("last_error", "невідомо");
+                String note = prefs(c).getString("last_note", "");
+                result = ok ? (note.isEmpty() ? "ок" : "ок, але " + note) : "не вдалося: " + note;
+                prefs(c).edit().putBoolean("last_try_ok", ok).putLong("last_try", System.currentTimeMillis()).apply();
                 Schedule s = cached(c);
                 if (s != null && ok) {
                     prefs(c).edit().putLong("last_ok", System.currentTimeMillis()).apply();
@@ -92,22 +94,25 @@ final class Updater {
     private static void checkChanges(Context c, Schedule s) {
         ZonedDateTime t = Schedule.now();
         String q = queue(c);
-        LocalDate[] dates = {t.toLocalDate(), t.toLocalDate().plusDays(1)};
         SharedPreferences p = prefs(c);
-        boolean changed = false, appeared = false;
+        java.util.Map<String, String> fp = new java.util.HashMap<>();
+        for (java.util.Map.Entry<String, ?> en : p.getAll().entrySet()) {
+            if (en.getKey().startsWith("fp_") && en.getValue() instanceof String) fp.put(en.getKey(), (String) en.getValue());
+        }
+        java.util.Map<String, String> before = new java.util.HashMap<>(fp);
+        String head = Logic.changes(fp, s, q, t.toLocalDate());
         SharedPreferences.Editor e = p.edit();
-        for (LocalDate d : dates) {
-            String key = "fp_" + q + "_" + d;
-            String nw = Schedule.fingerprint(s.day(d, q));
-            String old = p.getString(key, null); // null - ще не бачили, "NA" - графіка не було
-            if (old != null && nw != null && !nw.equals(old)) {
-                if ("NA".equals(old)) appeared = true; else changed = true;
-            }
-            if (nw != null || old == null) e.putString(key, nw == null ? "NA" : nw);
+        for (java.util.Map.Entry<String, String> en : fp.entrySet()) {
+            if (!en.getValue().equals(before.get(en.getKey()))) e.putString(en.getKey(), en.getValue());
+        }
+        // прибрати відбитки старих днів (будь-якої черги)
+        String yesterday = t.toLocalDate().minusDays(1).toString();
+        for (String k : before.keySet()) {
+            int us = k.lastIndexOf('_');
+            if (us > 0 && k.substring(us + 1).compareTo(yesterday) < 0) e.remove(k);
         }
         e.apply();
-        if (!(changed || appeared) || !changeOn(c)) return;
-        String head = changed ? "🔔 Графік змінився!" : "📅 З'явився графік на завтра";
+        if (head == null || !changeOn(c)) return;
         notifyAlert(c, ID_ALERT, head + " · черга " + q, summary(s, q, t));
         sendTelegram(c, s, head);
     }

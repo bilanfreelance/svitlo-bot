@@ -27,6 +27,8 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: svitlo-debug-keystore
+      - name: Перевірити логіку на всіх станах сайту (тести)
+        run: gradle -p android testDebugUnitTest --no-daemon
       - name: Зібрати APK
         run: gradle -p android assembleDebug -PversionCode=${{ github.run_number }} --no-daemon
       - name: Викласти в релізи

@@ -13,7 +13,7 @@ public class CheckReceiver extends BroadcastReceiver {
         final PendingResult r = goAsync();
         PowerManager pm = c.getSystemService(PowerManager.class);
         final PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "svitlo:check");
-        wl.acquire(60 * 1000L);
+        wl.acquire(2 * 60 * 1000L);
         new Thread(() -> {
             try { Updater.runAll(c, false, "будильник"); }
             finally {

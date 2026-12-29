@@ -22,7 +22,7 @@ public class StatusService extends Service {
         @Override public void run() {
             final PowerManager.WakeLock wl = getSystemService(PowerManager.class)
                     .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "svitlo:service");
-            wl.acquire(60 * 1000L);
+            wl.acquire(2 * 60 * 1000L);
             new Thread(() -> {
                 try { Updater.runAll(getApplicationContext(), false, "служба"); }
                 finally { if (wl.isHeld()) wl.release(); }

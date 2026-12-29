@@ -166,7 +166,7 @@ public class MainActivity extends Activity {
             final boolean ok = Updater.runAll(getApplicationContext(), true);
             runOnUiThread(() -> {
                 refresh.setEnabled(true);
-                refresh.setText(ok ? "Оновити зараз" : "Сайт не відповів, спробувати ще");
+                refresh.setText("Оновити зараз");
                 render();
             });
         }).start();
@@ -190,8 +190,14 @@ public class MainActivity extends Activity {
         now.setText(Schedule.nowLine(d0, t));
         today.setText(Schedule.block("Сьогодні", d0, Schedule.slotNow(t)));
         tomorrow.setText(Schedule.block("Завтра", d1, -1));
-        long f = Updater.prefs(this).getLong("fetched", 0);
-        updated.setText("Перевірено о " + new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(f))
-                + " · з сайту Волиньобленерго, кожні 5 хв");
+        android.content.SharedPreferences p = Updater.prefs(this);
+        SimpleDateFormat hm = new SimpleDateFormat("dd.MM HH:mm", Locale.ROOT);
+        String u = "Графік з сайту Волиньобленерго, востаннє отримано " + hm.format(new Date(p.getLong("fetched", 0)));
+        if (!p.getBoolean("last_try_ok", true)) {
+            u += "\n⚠️ О " + hm.format(new Date(p.getLong("last_try", 0)))
+                    + " сайт не відповів (" + p.getString("last_note", "") + "). Показую останній отриманий графік, "
+                    + "спробую знову за 5 хв.";
+        }
+        updated.setText(u);
     }
 }

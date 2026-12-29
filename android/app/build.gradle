@@ -19,3 +19,9 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
 }
+
+// Тести логіки графіка (android/app/src/test). Без них нова версія не збирається.
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20240303" // справжній org.json замість заглушки Android
+}
