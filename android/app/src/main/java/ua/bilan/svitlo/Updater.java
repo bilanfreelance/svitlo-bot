@@ -49,6 +49,7 @@ final class Updater {
     static boolean runAll(Context c, boolean manual) { return runAll(c, manual, manual ? "вручну" : "фон"); }
 
     static synchronized boolean runAll(Context c, boolean manual, String source) {
+        prefs(c).edit().putLong("wake_" + source, System.currentTimeMillis()).apply(); // для діагностики
         boolean ok = true;
         String result = null; // вночі й одразу після вдалої перевірки в журнал не пишемо
         try {
@@ -67,9 +68,9 @@ final class Updater {
                     checkMorning(c, s);
                 }
             }
-        } catch (Exception e) {
+        } catch (Throwable e) {
             ok = false;
-            result = "помилка: " + e.getClass().getSimpleName();
+            result = "помилка: " + e.getClass().getSimpleName() + " " + e.getMessage();
         } finally {
             if (result != null) log(c, source, result);
             try { refreshStatus(c); } catch (Exception ignored) { }
@@ -232,14 +233,30 @@ final class Updater {
 
     // ---------- розклад ----------
 
-    /** Наступна перевірка через 5 хвилин, а з 0:00 - о 5:00. */
+    /**
+     * Наступна перевірка через 5 хвилин, а з 0:00 - о 5:00.
+     * Головний будильник ставимо як «будильник годинника» (setAlarmClock): Huawei і режим сну
+     * Android його не відкладають і не вимикають, на відміну від звичайних. Через це в рядку
+     * стану видно значок будильника. Запасний звичайний будильник - на 3 хвилини пізніше.
+     */
     static void scheduleNextCheck(Context c) {
         ZonedDateTime t = Schedule.now();
         ZonedDateTime next = t.plusMinutes(EVERY_MIN).withSecond(0).withNano(0);
         if (quiet(next)) next = next.toLocalDate().atStartOfDay(Schedule.KYIV).plusHours(QUIET_TO);
-        PendingIntent pi = PendingIntent.getBroadcast(c, 2, new Intent(c, CheckReceiver.class),
+        long at = next.toInstant().toEpochMilli();
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        PendingIntent main = PendingIntent.getBroadcast(c, 2,
+                new Intent(c, CheckReceiver.class).putExtra("src", "будильник"),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        setAlarm(c, next.toInstant().toEpochMilli(), pi);
+        try {
+            am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, openApp(c)), main);
+        } catch (Exception e) {
+            setAlarm(c, at, main);
+        }
+        PendingIntent backup = PendingIntent.getBroadcast(c, 3,
+                new Intent(c, CheckReceiver.class).putExtra("src", "запасний будильник"),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        setAlarm(c, at + 3 * 60 * 1000L, backup);
     }
 
     private static void setAlarm(Context c, long at, PendingIntent pi) {

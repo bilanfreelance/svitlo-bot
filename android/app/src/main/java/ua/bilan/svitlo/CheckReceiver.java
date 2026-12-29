@@ -15,7 +15,8 @@ public class CheckReceiver extends BroadcastReceiver {
         final PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "svitlo:check");
         wl.acquire(2 * 60 * 1000L);
         new Thread(() -> {
-            try { Updater.runAll(c, false, "будильник"); }
+            String src = intent.getStringExtra("src");
+            try { Updater.runAll(c, false, src == null ? "будильник" : src); }
             finally {
                 if (wl.isHeld()) wl.release();
                 r.finish();

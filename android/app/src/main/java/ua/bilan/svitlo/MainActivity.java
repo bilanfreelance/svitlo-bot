@@ -133,8 +133,15 @@ public class MainActivity extends Activity {
     private void renderBackground() {
         TextView st = findViewById(R.id.bgState);
         boolean free = batteryFree();
+        android.content.SharedPreferences p = Updater.prefs(this);
+        long bg = 0;
+        for (String k : new String[]{"wake_будильник", "wake_запасний будильник", "wake_служба", "wake_запасна перевірка"})
+            bg = Math.max(bg, p.getLong(k, 0));
+        String last = bg == 0 ? "ще не було"
+                : new SimpleDateFormat("dd.MM HH:mm", Locale.ROOT).format(new Date(bg));
         st.setText((free ? "✅ Робота у фоні дозволена" : "⚠️ Android може присипляти застосунок — натисни кнопку 1")
-                + "\n" + "Перевірки: кожні 5 хв, з 5:00 до 0:00");
+                + "\nПеревірки: кожні 5 хв, з 5:00 до 0:00"
+                + "\nОстання фонова перевірка: " + last);
         findViewById(R.id.batteryOpt).setVisibility(free ? View.GONE : View.VISIBLE);
         StringBuilder b = new StringBuilder();
         try {
