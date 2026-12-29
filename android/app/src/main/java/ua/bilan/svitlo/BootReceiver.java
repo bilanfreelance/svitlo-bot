@@ -10,10 +10,10 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         final Context c = context.getApplicationContext();
         Updater.schedulePeriodic(c);
-        Updater.startService(c);
-        final PendingResult r = goAsync();
-        new Thread(() -> {
-            try { Updater.runAll(c, false, "після перезапуску"); } finally { r.finish(); }
-        }).start();
+        Updater.scheduleNextCheck(c);
+        try {
+            c.startForegroundService(new Intent(c, StatusService.class)
+                    .setAction(StatusService.ACTION_CHECK).putExtra("src", "після перезапуску"));
+        } catch (Exception ignored) { } // будильник уже стоїть, перевірка буде за 5 хв
     }
 }
