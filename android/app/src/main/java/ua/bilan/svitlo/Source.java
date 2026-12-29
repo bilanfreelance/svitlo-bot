@@ -38,7 +38,10 @@ final class Source {
             String old = p.getString("json", null);
             JSONObject map = new JSONObject(p.getString("imgmap", "{}")); // url -> {date, queues}
             String[] urls = new String[2];
-            for (int i = 0; i < 2; i++) urls[i] = imageUrl(KEYS[i]); // немає зв'язку - виняток, старий графік лишається
+            // «Сьогодні» має відповісти обов'язково (інакше вважаємо, що сайт недоступний).
+            // «Завтра» часто порожнє або сайт віддає помилку - тоді просто вважаємо, що графіка ще немає.
+            urls[0] = imageUrl(KEYS[0]);
+            try { urls[1] = imageUrl(KEYS[1]); } catch (Exception e) { urls[1] = null; }
 
             boolean failed = false;
             for (int i = 0; i < 2; i++) {
@@ -94,6 +97,7 @@ final class Source {
                     .putLong("fetched", System.currentTimeMillis()).apply();
             return true;
         } catch (Exception e) {
+            p.edit().putString("last_error", e.getClass().getSimpleName() + ": " + e.getMessage()).apply();
             return false; // старий графік лишається як був
         }
     }
@@ -111,13 +115,19 @@ final class Source {
     }
 
     private static String imageUrl(String key) throws Exception {
-        JSONObject j = new JSONObject(new String(download(API + "/api/options?option_key=" + key), StandardCharsets.UTF_8));
-        if (!j.has("hydra:member")) throw new Exception("сайт віддав незвичну відповідь");
-        JSONArray m = j.getJSONArray("hydra:member");
-        if (m.length() == 0) return null;
-        String v = m.getJSONObject(0).optString("value", "");
-        if (v.isEmpty()) return null;
-        return v.startsWith("http") ? v : API + v;
+        String body = new String(download(API + "/api/options?option_key=" + key), StandardCharsets.UTF_8).trim();
+        if (!body.startsWith("{")) throw new Exception("сайт віддав не JSON");
+        JSONObject j = new JSONObject(body);
+        JSONArray m = j.optJSONArray("hydra:member");
+        if (m == null || m.length() == 0) return null; // картинки немає
+        for (int i = 0; i < m.length(); i++) {
+            JSONObject o = m.optJSONObject(i);
+            if (o == null) continue;
+            String k = o.optString("option_key", key);
+            String v = o.optString("value", "");
+            if (k.equals(key) && !v.isEmpty()) return v.startsWith("http") ? v : API + v;
+        }
+        return null;
     }
 
     private static byte[] download(String url) throws Exception {
@@ -125,8 +135,13 @@ final class Source {
         try {
             con.setConnectTimeout(15000);
             con.setReadTimeout(20000);
+            // Як звичайний браузер на телефоні: деякі сайти не відповідають «ботам» зі стандартним підписом Android.
+            con.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
             con.setRequestProperty("Accept", "application/ld+json, application/json, image/png, */*");
+            con.setRequestProperty("Accept-Language", "uk-UA,uk;q=0.9");
             con.setRequestProperty("Referer", "https://voe-poweron.inneti.net/");
+            con.setRequestProperty("Origin", "https://voe-poweron.inneti.net");
             if (con.getResponseCode() != 200) throw new Exception("HTTP " + con.getResponseCode());
             InputStream in = con.getInputStream();
             ByteArrayOutputStream out = new ByteArrayOutputStream();

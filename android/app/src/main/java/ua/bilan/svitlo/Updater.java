@@ -56,7 +56,7 @@ final class Updater {
             boolean recent = System.currentTimeMillis() - last < 2 * 60 * 1000L;
             if (manual || (!quiet(Schedule.now()) && !recent)) {
                 ok = Source.refresh(c);
-                result = ok ? "ок" : "сайт не відповів або немає інтернету";
+                result = ok ? "ок" : "не вдалося: " + prefs(c).getString("last_error", "невідомо");
                 Schedule s = cached(c);
                 if (s != null && ok) {
                     prefs(c).edit().putLong("last_ok", System.currentTimeMillis()).apply();
