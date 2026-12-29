@@ -10,7 +10,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 
-import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -22,8 +21,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import javax.imageio.ImageIO;
 
 /**
  * Прогін застосунку через усі стани сторінки сайту. Кожен тест - «що показує сайт» і
@@ -154,18 +151,23 @@ public class LogicTest {
 
     // ---------- розбір справжніх картинок ----------
 
+    /** Читає картинку звичайною Java (у збірці для Android її класів не видно, тому через reflection). */
+    static JSONObject parseStream(InputStream in) throws Exception {
+        Object im = Class.forName("javax.imageio.ImageIO").getMethod("read", InputStream.class).invoke(null, in);
+        if (im == null) throw new Exception("це не картинка");
+        Class<?> c = im.getClass();
+        int w = (Integer) c.getMethod("getWidth").invoke(im), h = (Integer) c.getMethod("getHeight").invoke(im);
+        int[] px = (int[]) c.getMethod("getRGB", int.class, int.class, int.class, int.class, int[].class, int.class, int.class)
+                .invoke(im, 0, 0, w, h, null, 0, w);
+        return Logic.parsePixels(px, w, h);
+    }
+
     static JSONObject parseFile(File f) throws Exception {
-        BufferedImage im = ImageIO.read(f);
-        int w = im.getWidth(), h = im.getHeight();
-        return Logic.parsePixels(im.getRGB(0, 0, w, h, null, 0, w), w, h);
+        try (InputStream in = new java.io.FileInputStream(f)) { return parseStream(in); }
     }
 
     static JSONObject parseRes(String name) throws Exception {
-        try (InputStream in = LogicTest.class.getClassLoader().getResourceAsStream(name)) {
-            BufferedImage im = ImageIO.read(in);
-            int w = im.getWidth(), h = im.getHeight();
-            return Logic.parsePixels(im.getRGB(0, 0, w, h, null, 0, w), w, h);
-        }
+        try (InputStream in = LogicTest.class.getClassLoader().getResourceAsStream(name)) { return parseStream(in); }
     }
 
     @Test public void справжняКартинка29грудня() throws Exception {
