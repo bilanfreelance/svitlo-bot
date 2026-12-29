@@ -98,13 +98,41 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textColor="@color/muted" android:textSize="13sp" />
 
-        <Button android:id="@+id/battery"
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:textColor="@color/muted" android:textSize="14sp"
+            android:text="РОБОТА У ФОНІ" />
+
+        <TextView android:id="@+id/bgState"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:text="Налаштування застосунку (батарея)" />
+            android:layout_marginTop="8dp" android:padding="12dp" android:background="@color/card"
+            android:textColor="@color/text" android:textSize="15sp" android:lineSpacingExtra="3dp" />
+
+        <Button android:id="@+id/batteryOpt"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="1. Дозволити роботу у фоні" />
+
+        <Button android:id="@+id/huawei"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="2. Запуск застосунків (Huawei)" />
 
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:textColor="@color/muted" android:textSize="13sp"
-            android:text="Графік перевіряється кожні 5 хвилин з 5:00 до 0:00. Щоб Huawei не вимикав застосунок: Налаштування → Батарея → Запуск застосунків → Світло → вимкнути «Керувати автоматично» і залишити всі три перемикачі ввімкненими." />
+            android:layout_marginTop="6dp" android:textColor="@color/muted" android:textSize="13sp"
+            android:text="У «Запуск застосунків» знайди «Світло», вимкни «Керувати автоматично» і залиш увімкненими «Автозапуск», «Вторинний запуск» і «Робота у фоні». Графік перевіряється кожні 5 хвилин з 5:00 до 0:00." />
+
+        <Button android:id="@+id/battery"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="Налаштування застосунку" />
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="20dp" android:textColor="@color/muted" android:textSize="14sp"
+            android:text="ЖУРНАЛ ПЕРЕВІРОК" />
+
+        <TextView android:id="@+id/log"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:textColor="@color/muted" android:textSize="12sp"
+            android:fontFamily="monospace" android:lineSpacingExtra="2dp" />
     </LinearLayout>
 </ScrollView>

@@ -13,7 +13,7 @@ public class BootReceiver extends BroadcastReceiver {
         Updater.startService(c);
         final PendingResult r = goAsync();
         new Thread(() -> {
-            try { Updater.runAll(c, false); } finally { r.finish(); }
+            try { Updater.runAll(c, false, "після перезапуску"); } finally { r.finish(); }
         }).start();
     }
 }

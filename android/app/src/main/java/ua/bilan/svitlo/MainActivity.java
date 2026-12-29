@@ -7,6 +7,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.content.ComponentName;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.AdapterView;
@@ -86,11 +88,60 @@ public class MainActivity extends Activity {
         refresh.setOnClickListener(v -> update());
         findViewById(R.id.battery).setOnClickListener(v -> startActivity(
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        findViewById(R.id.batteryOpt).setOnClickListener(v -> askBatteryExemption());
+        findViewById(R.id.huawei).setOnClickListener(v -> openHuaweiLaunch());
 
         Updater.schedulePeriodic(this);
         Updater.startService(this);
         render();
         update();
+    }
+
+    private boolean batteryFree() {
+        return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void askBatteryExemption() {
+        if (batteryFree()) {
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            return;
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        }
+    }
+
+    /** Екран Huawei «Запуск застосунків»; на інших телефонах - налаштування застосунку. */
+    private void openHuaweiLaunch() {
+        String[][] screens = {
+                {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+                {"com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"},
+                {"com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"},
+        };
+        for (String[] sc : screens) {
+            try {
+                startActivity(new Intent().setComponent(new ComponentName(sc[0], sc[1])));
+                return;
+            } catch (Exception ignored) { }
+        }
+        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+    }
+
+    private void renderBackground() {
+        TextView st = findViewById(R.id.bgState);
+        boolean free = batteryFree();
+        st.setText((free ? "✅ Робота у фоні дозволена" : "⚠️ Android може присипляти застосунок — натисни кнопку 1")
+                + "\n" + "Перевірки: кожні 5 хв, з 5:00 до 0:00");
+        findViewById(R.id.batteryOpt).setVisibility(free ? View.GONE : View.VISIBLE);
+        StringBuilder b = new StringBuilder();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(Updater.prefs(this).getString("log", "[]"));
+            for (int i = 0; i < a.length() && i < 15; i++) b.append(a.getString(i)).append("\n");
+        } catch (Exception ignored) { }
+        ((TextView) findViewById(R.id.log)).setText(b.length() == 0 ? "Ще порожньо" : b.toString().trim());
     }
 
     private void bindSwitch(int id, final String key) {
@@ -122,6 +173,7 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        renderBackground();
         String q = Updater.queue(this);
         title.setText("⚡ Світло · черга " + q);
         Schedule s = Updater.cached(this);

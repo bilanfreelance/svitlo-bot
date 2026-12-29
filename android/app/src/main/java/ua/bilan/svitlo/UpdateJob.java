@@ -8,7 +8,7 @@ public class UpdateJob extends JobService {
     @Override
     public boolean onStartJob(final JobParameters params) {
         new Thread(() -> {
-            Updater.runAll(getApplicationContext(), false);
+            Updater.runAll(getApplicationContext(), false, "запасна перевірка");
             jobFinished(params, false);
         }).start();
         return true;

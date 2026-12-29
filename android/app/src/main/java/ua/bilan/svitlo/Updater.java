@@ -46,20 +46,47 @@ final class Updater {
     // ---------- головна дія ----------
 
     /** Перевірити сайт і оновити все. manual - кнопка «Оновити» (працює і вночі). Не з головного потоку. */
-    static synchronized boolean runAll(Context c, boolean manual) {
+    static boolean runAll(Context c, boolean manual) { return runAll(c, manual, manual ? "вручну" : "фон"); }
+
+    static synchronized boolean runAll(Context c, boolean manual, String source) {
         boolean ok = true;
-        if (manual || !quiet(Schedule.now())) {
-            ok = Source.refresh(c);
-            Schedule s = cached(c);
-            if (s != null && ok) {
-                retryTelegram(c, s);
-                checkChanges(c, s);
-                checkMorning(c, s);
+        String result = null; // вночі й одразу після вдалої перевірки в журнал не пишемо
+        try {
+            long last = prefs(c).getLong("last_ok", 0);
+            boolean recent = System.currentTimeMillis() - last < 2 * 60 * 1000L;
+            if (manual || (!quiet(Schedule.now()) && !recent)) {
+                ok = Source.refresh(c);
+                result = ok ? "ок" : "сайт не відповів або немає інтернету";
+                Schedule s = cached(c);
+                if (s != null && ok) {
+                    prefs(c).edit().putLong("last_ok", System.currentTimeMillis()).apply();
+                    retryTelegram(c, s);
+                    checkChanges(c, s);
+                    checkMorning(c, s);
+                }
             }
+        } catch (Exception e) {
+            ok = false;
+            result = "помилка: " + e.getClass().getSimpleName();
+        } finally {
+            if (result != null) log(c, source, result);
+            try { refreshStatus(c); } catch (Exception ignored) { }
+            scheduleNextCheck(c);
         }
-        refreshStatus(c);
-        scheduleNextCheck(c);
         return ok;
+    }
+
+    /** Журнал останніх перевірок - видно в застосунку, щоб розуміти, чи працює фон. */
+    static void log(Context c, String source, String result) {
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(prefs(c).getString("log", "[]"));
+            ZonedDateTime t = Schedule.now();
+            String line = String.format(java.util.Locale.ROOT, "%02d.%02d %02d:%02d", t.getDayOfMonth(),
+                    t.getMonthValue(), t.getHour(), t.getMinute()) + " · " + source + " · " + result;
+            org.json.JSONArray b = new org.json.JSONArray().put(line);
+            for (int i = 0; i < a.length() && i < 29; i++) b.put(a.getString(i));
+            prefs(c).edit().putString("log", b.toString()).apply();
+        } catch (Exception ignored) { }
     }
 
     private static void checkChanges(Context c, Schedule s) {
