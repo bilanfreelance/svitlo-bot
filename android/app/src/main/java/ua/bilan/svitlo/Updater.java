@@ -48,15 +48,64 @@ final class Updater {
     /** Перевірити сайт і оновити все. manual - кнопка «Оновити» (працює і вночі). Не з головного потоку. */
     static boolean runAll(Context c, boolean manual) { return runAll(c, manual, manual ? "вручну" : "фон"); }
 
-    static synchronized boolean runAll(Context c, boolean manual, String source) {
+    private static final java.util.concurrent.locks.ReentrantLock LOCK = new java.util.concurrent.locks.ReentrantLock();
+
+    static boolean runAll(final Context c, final boolean manual, final String source) {
+        // Наступну перевірку ставимо одразу, ще до мережі: навіть якщо ця зависне чи процес уб'ють,
+        // будильник уже стоїть.
+        try { scheduleNextCheck(c); } catch (Exception ignored) { }
+        noteGap(c, manual);
         prefs(c).edit().putLong("wake_" + source, System.currentTimeMillis()).apply(); // для діагностики
+        boolean locked = false;
+        try { locked = LOCK.tryLock(30, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+        if (!locked) return false; // інша перевірка ще йде
+        try {
+            final boolean[] res = {false};
+            Thread w = new Thread(() -> res[0] = doCheck(c, manual, source));
+            w.start();
+            try { w.join(150_000L); } catch (InterruptedException ignored) { }
+            if (w.isAlive()) {
+                log(c, source, "перевірка зависла, спробую знову за 5 хв");
+                return false;
+            }
+            return res[0];
+        } finally {
+            LOCK.unlock();
+            try { refreshStatus(c); } catch (Exception ignored) { }
+        }
+    }
+
+    /** Якщо телефон довго не будив застосунок (не вночі), пишемо це в журнал, щоб було видно. */
+    private static void noteGap(Context c, boolean manual) {
+        try {
+            SharedPreferences p = prefs(c);
+            long prev = p.getLong("bg_seen", 0), now = System.currentTimeMillis();
+            if (!manual) p.edit().putLong("bg_seen", now).apply();
+            if (manual || prev == 0 || now - prev < 15 * 60 * 1000L) return;
+            ZonedDateTime from = java.time.Instant.ofEpochMilli(prev).atZone(Schedule.KYIV);
+            ZonedDateTime to = Schedule.now();
+            // пропуск через нічну паузу (0:00–5:00) - це нормально
+            boolean night = !from.toLocalDate().equals(to.toLocalDate()) || to.getHour() == QUIET_TO && to.getMinute() < 15;
+            if (night) return;
+            log(c, "увага", String.format(java.util.Locale.ROOT,
+                    "з %02d:%02d телефон не будив застосунок (система його вимикала)", from.getHour(), from.getMinute()));
+        } catch (Exception ignored) { }
+    }
+
+    private static boolean doCheck(Context c, boolean manual, String source) {
         boolean ok = true;
         String result = null; // вночі й одразу після вдалої перевірки в журнал не пишемо
+        Net net = null;
         try {
             long last = prefs(c).getLong("last_ok", 0);
             boolean recent = System.currentTimeMillis() - last < 2 * 60 * 1000L;
             if (manual || (!quiet(Schedule.now()) && !recent)) {
+                net = Net.acquire(c, 40_000L);
                 ok = Source.refresh(c);
+                if (!ok && !manual) { // мережа могла ще не прокинутись: ще одна спроба
+                    Thread.sleep(15_000L);
+                    ok = Source.refresh(c);
+                }
                 String note = prefs(c).getString("last_note", "");
                 result = ok ? (note.isEmpty() ? "ок" : "ок, але " + note) : "не вдалося: " + note;
                 prefs(c).edit().putBoolean("last_try_ok", ok).putLong("last_try", System.currentTimeMillis()).apply();
@@ -72,9 +121,8 @@ final class Updater {
             ok = false;
             result = "помилка: " + e.getClass().getSimpleName() + " " + e.getMessage();
         } finally {
+            if (net != null) net.release();
             if (result != null) log(c, source, result);
-            try { refreshStatus(c); } catch (Exception ignored) { }
-            scheduleNextCheck(c);
         }
         return ok;
     }

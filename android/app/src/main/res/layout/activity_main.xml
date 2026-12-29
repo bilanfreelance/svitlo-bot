@@ -119,7 +119,7 @@
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="6dp" android:textColor="@color/muted" android:textSize="13sp"
-            android:text="У «Запуск застосунків» знайди «Світло», вимкни «Керувати автоматично» і залиш увімкненими «Автозапуск», «Вторинний запуск» і «Робота у фоні». Графік перевіряється кожні 5 хвилин з 5:00 до 0:00." />
+            android:text="У «Запуск застосунків» знайди «Світло», вимкни «Керувати автоматично» і залиш увімкненими «Автозапуск», «Вторинний запуск» і «Робота у фоні». Ще одне: відкрий список запущених застосунків і потягни картку «Світло» вниз, щоб з\'явився замочок. Тоді Huawei не закриватиме застосунок." />
 
         <Button android:id="@+id/battery"
             android:layout_width="match_parent" android:layout_height="wrap_content"
