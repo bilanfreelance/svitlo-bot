@@ -3,6 +3,9 @@ name: Зберегти справжні відповіді сайту для т�
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   grab:
     runs-on: ubuntu-latest
@@ -22,7 +25,14 @@ jobs:
             [ -n "$v" ] && curl -s -o "f/$(basename "$v")" "$API$v" || true
           done
           ls -la f
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          name: fixtures
-          path: f
+          path: repo
+      - name: Покласти в тестові приклади
+        run: |
+          d=repo/android/app/src/test/resources/real/$(TZ=Europe/Kiev date +%Y-%m-%d_%H%M)
+          mkdir -p "$d" && cp f/* "$d"/
+          cd repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -m "Тестові приклади з сайту" && git push
